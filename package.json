@@ -1,0 +1,41 @@
+{
+  "name": "gait-analysis-student",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "歩行動作分析学習支援Webアプリ（端末内処理の静的SPA）",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "assets": "node scripts/copy-assets.mjs",
+    "predev": "node scripts/copy-assets.mjs",
+    "dev": "vite --host",
+    "prebuild": "node scripts/copy-assets.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "smoke": "node scripts/pc-smoke.mjs",
+    "ui-smoke": "node scripts/ui-smoke.mjs"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.3.0",
+    "hash-wasm": "4.13.0",
+    "mp4box": "2.6.0",
+    "pdf-lib": "1.17.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@pdf-lib/fontkit": "1.1.1",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "playwright-core": "1.66.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

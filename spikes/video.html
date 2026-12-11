@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>技術検証1：動画フレーム時刻</title>
+  </head>
+  <body>
+    <h1>技術検証1：動画フレーム時刻・コマ送り</h1>
+    <p class="note">動画は端末内でのみ処理され、外部へ送信されません。結果は「結果をコピー」で開発者へ伝えてください（動画そのものは不要です）。</p>
+
+    <section>
+      <h2>1. 環境</h2>
+      <dl id="env"></dl>
+    </section>
+
+    <section>
+      <h2>2. 自己診断（合成テスト動画）</h2>
+      <p class="note">フレーム番号のバーコードを描いた動画を端末内で作り、指定フレームが正確に取得できるかを自動判定します。</p>
+      <div class="row">
+        <button id="selftest">自己診断を実行</button>
+      </div>
+      <canvas id="synthView" class="view" width="640" height="360"></canvas>
+    </section>
+
+    <section>
+      <h2>3. 実際の歩行動画で確認</h2>
+      <p class="note">iPadで撮影した通常動画（60fps推奨）を選んでください。写真アプリから選ぶと形式が変換される場合があるため、「ファイル」アプリからの選択も試してください。</p>
+      <div class="row">
+        <input id="file" type="file" accept="video/mp4,video/quicktime,video/*" />
+      </div>
+      <table id="meta"></table>
+      <div class="row">
+        <button id="prev" class="secondary" disabled>◀ 1フレーム</button>
+        <button id="next" class="secondary" disabled>1フレーム ▶</button>
+        <span id="pos">—</span>
+      </div>
+      <input id="slider" type="range" min="0" max="0" value="0" disabled />
+      <canvas id="view" class="view"></canvas>
+      <div class="row">
+        <button id="scan" disabled>全フレーム連続デコード検査</button>
+        <button id="htmlcmp" class="secondary" disabled>video要素のシーク精度を比較</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. ログ</h2>
+      <div class="row"><button id="copy">結果をコピー</button></div>
+      <div id="log"></div>
+    </section>
+    <script type="module" src="./video.ts"></script>
+  </body>
+</html>

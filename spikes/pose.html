@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>技術検証2：骨格推定</title>
+  </head>
+  <body>
+    <h1>技術検証2：骨格推定（MediaPipe 1周期）</h1>
+    <p class="note">動画・推定結果は端末内でのみ処理されます。モデルとWASMはこのサイトから配信され、外部には接続しません。</p>
+
+    <section>
+      <h2>1. 環境</h2>
+      <dl id="env"></dl>
+    </section>
+
+    <section>
+      <h2>2. 設定</h2>
+      <div class="row">
+        <input id="file" type="file" accept="video/mp4,video/quicktime,video/*" />
+      </div>
+      <div class="row">
+        <label>モデル <select id="model"><option value="lite">Lite</option><option value="full">Full</option></select></label>
+        <label>実行 <select id="delegate"><option value="GPU">GPU</option><option value="CPU">CPU</option></select></label>
+        <label>入力の長辺 <select id="inputSize"><option value="0">原寸</option><option value="1280">1280px</option><option value="960" selected>960px</option><option value="640">640px</option></select></label>
+      </div>
+      <div class="row">
+        <label>開始フレーム <input id="start" type="number" min="0" value="0" style="width: 7em" /></label>
+        <label>フレーム数 <input id="count" type="number" min="1" value="90" style="width: 6em" /></label>
+        <span class="note">60fpsの1周期は約60〜80フレーム</span>
+      </div>
+      <div class="row">
+        <button id="run" disabled>推定を実行</button>
+        <button id="cancel" class="secondary" disabled>中止</button>
+        <progress id="progress" max="1" value="0" style="flex: 1; height: 20px"></progress>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. 結果の確認</h2>
+      <input id="slider" type="range" min="0" max="0" value="0" disabled />
+      <div class="row"><span id="pos">—</span></div>
+      <canvas id="view" class="view"></canvas>
+    </section>
+
+    <section>
+      <h2>4. ログ</h2>
+      <div class="row"><button id="copy">結果をコピー</button></div>
+      <div id="log"></div>
+    </section>
+    <script type="module" src="./pose.ts"></script>
+  </body>
+</html>

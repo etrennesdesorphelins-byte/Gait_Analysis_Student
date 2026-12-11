@@ -1,0 +1,25 @@
+node_modules/
+dist/
+coverage/
+# node_modules から生成（scripts/copy-assets.mjs）
+public/wasm/
+
+# 学生データ・個人情報を含むファイルはコミットしない（要件 §11）
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.m4v
+*.pdf
+*.csv
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!.vscode/*.json
+private/
+testdata-private/
+
+.DS_Store
+Thumbs.db
+*.log

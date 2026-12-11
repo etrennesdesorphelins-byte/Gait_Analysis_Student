@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>技術検証3：日本語PDF</title>
+  </head>
+  <body>
+    <h1>技術検証3：日本語PDFの生成と保存</h1>
+    <p class="note">PDFは端末内で生成されます。検証には架空の氏名を使ってください。</p>
+
+    <section>
+      <h2>1. 環境</h2>
+      <dl id="env"></dl>
+    </section>
+
+    <section>
+      <h2>2. 生成</h2>
+      <div class="row">
+        <label>学籍番号 <input id="sid" type="text" value="0012345" inputmode="text" autocomplete="off" /></label>
+        <label>氏名 <input id="sname" type="text" value="検証 髙﨑 𠮷子" autocomplete="off" /></label>
+      </div>
+      <div class="row">
+        <label><input id="withImages" type="checkbox" checked /> 写真22枚を含める（容量・時間の確認）</label>
+      </div>
+      <div class="row">
+        <button id="gen">PDFを生成</button>
+        <span id="info" class="note"></span>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. 保存方法の確認（それぞれ試して結果をログに記録してください）</h2>
+      <div class="row">
+        <button id="share" disabled>共有シートで保存</button>
+        <button id="download" disabled>ダウンロード</button>
+        <button id="open" class="secondary" disabled>新しいタブで表示</button>
+      </div>
+      <div class="row">
+        <span>保存・表示できましたか？</span>
+        <button id="resOk" class="secondary">できた</button>
+        <button id="resNg" class="secondary">できない／文字化け</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. ログ</h2>
+      <div class="row"><button id="copy">結果をコピー</button></div>
+      <div id="log"></div>
+    </section>
+    <script type="module" src="./pdf.ts"></script>
+  </body>
+</html>
