@@ -91,7 +91,7 @@ export function App() {
         {screen === 'student' && <StudentScreen state={state} dispatch={dispatch} onNext={next('video')} />}
         {screen === 'video' && <VideoScreen state={state} dispatch={dispatch} onNext={next('calibration')} />}
         {screen === 'calibration' && <CalibrationScreen state={state} dispatch={dispatch} onNext={next('events')} />}
-        {screen === 'events' && <EventsScreen state={state} dispatch={dispatch} onNext={() => alert('骨格推定以降は準備中です。')} />}
+        {screen === 'events' && <EventsScreen state={state} dispatch={dispatch} onNext={() => alert('骨格推定以降は準備中です。')} onGoVideo={() => setScreen('video')} />}
       </main>
 
       <footer className="app-footer">

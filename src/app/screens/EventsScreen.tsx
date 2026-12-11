@@ -106,7 +106,7 @@ function EventPanel({ cond, side, state, dispatch }: { cond: Condition; side: Si
   );
 }
 
-export function EventsScreen({ state, dispatch, onNext }: { state: AppState; dispatch: React.Dispatch<Action>; onNext: () => void }) {
+export function EventsScreen({ state, dispatch, onNext, onGoVideo }: { state: AppState; dispatch: React.Dispatch<Action>; onNext: () => void; onGoVideo: () => void }) {
   const [cond, setCond] = useState<Condition>('comfortable');
   const t = state.trials[cond];
   return (
@@ -120,7 +120,12 @@ export function EventsScreen({ state, dispatch, onNext }: { state: AppState; dis
         ))}
       </div>
       {!state.side ? (
-        <p className="msg error">先に「動画と解析側」で解析する側を選んでください。</p>
+        <p className="msg error">
+          先に「動画と解析側」で解析する側（右・左）を選んでください。{' '}
+          <button type="button" className="btn secondary small" onClick={onGoVideo}>
+            動画と解析側へ戻る
+          </button>
+        </p>
       ) : !t.loaded ? (
         <p className="msg error">{CONDITION_LABEL[cond]}の動画が未選択です。</p>
       ) : t.loaded.blocking.length ? (

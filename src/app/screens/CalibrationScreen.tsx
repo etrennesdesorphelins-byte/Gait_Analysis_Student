@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { FrameViewer, markerRadius, type OverlayDraw } from '../../components/FrameViewer';
 import { frameRef } from '../../domain/frames';
 import type { Condition } from '../../domain/types';
+import { Segmented } from '../../components/Segmented';
 import { CONDITION_LABEL, parseHeight, resolveCalibration, type Action, type AppState } from '../state';
 
 const COND_COLOR: Record<Condition, string> = { comfortable: '#1f5fbf', slow: '#c25e00' };
@@ -87,14 +88,15 @@ function CalibrationPanel({ cond, state, dispatch }: { cond: Condition; state: A
           </p>
         )}
         {atCalFrame && (
-          <div className="segmented" role="group" aria-label="次にタップする点">
-            {(['top', 'floor'] as const).map((w) => (
-              <label key={w} className={target === w ? 'on' : ''}>
-                <input type="radio" checked={target === w} onChange={() => setTarget(w)} />
-                {w === 'top' ? `頭頂${cal?.top ? '（指定済）' : ''}` : `床${cal?.floor ? '（指定済）' : ''}`}
-              </label>
-            ))}
-          </div>
+          <Segmented<'top' | 'floor'>
+            label="次にタップする点"
+            options={[
+              { value: 'top', text: `頭頂${cal?.top ? '（指定済）' : ''}` },
+              { value: 'floor', text: `床${cal?.floor ? '（指定済）' : ''}` },
+            ]}
+            value={target}
+            onChange={setTarget}
+          />
         )}
         <dl className="meta">
           <dt>補正フレーム</dt>
@@ -141,17 +143,15 @@ export function CalibrationScreen({ state, dispatch, onNext }: { state: AppState
         <h3>
           <span className="cond-badge slow">{CONDITION_LABEL.slow}</span> の補正
         </h3>
-        <fieldset className="segmented">
-          <legend>補正の方法</legend>
-          <label className={state.slowCalibrationMode === 'shared' ? 'on' : ''}>
-            <input type="radio" checked={state.slowCalibrationMode === 'shared'} onChange={() => dispatch({ type: 'slowCalibrationMode', mode: 'shared' })} />
-            快適速度の係数を共通に使う（原則）
-          </label>
-          <label className={state.slowCalibrationMode === 'individual' ? 'on' : ''}>
-            <input type="radio" checked={state.slowCalibrationMode === 'individual'} onChange={() => dispatch({ type: 'slowCalibrationMode', mode: 'individual' })} />
-            低速度の動画で個別に補正する
-          </label>
-        </fieldset>
+        <Segmented<'shared' | 'individual'>
+          label="補正の方法"
+          options={[
+            { value: 'shared', text: '快適速度の係数を共通に使う（原則）' },
+            { value: 'individual', text: '低速度の動画で個別に補正する' },
+          ]}
+          value={state.slowCalibrationMode}
+          onChange={(mode) => dispatch({ type: 'slowCalibrationMode', mode })}
+        />
         {state.slowCalibrationMode === 'shared' ? (
           <>
             <label className="check">

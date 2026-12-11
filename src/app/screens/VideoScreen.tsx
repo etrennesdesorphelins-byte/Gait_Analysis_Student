@@ -2,7 +2,8 @@
 import { useEffect, useRef } from 'react';
 import { loadVideoFile, VideoLoadError, type LoadedVideo } from '../../video/loadVideo';
 import type { Condition, Direction, Side } from '../../domain/types';
-import { CONDITION_LABEL, CONDITIONS, type Action, type AppState } from '../state';
+import { CONDITION_LABEL, CONDITIONS, trialProgress, type Action, type AppState } from '../state';
+import { Segmented } from '../../components/Segmented';
 
 function Thumb({ loaded }: { loaded: LoadedVideo }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -92,15 +93,15 @@ function TrialCard({ cond, state, dispatch }: { cond: Condition; state: AppState
               <span>左右反転（ミラー）動画です。映っている左右と実際の左右を確認しました。</span>
             </label>
           )}
-          <fieldset className="segmented">
-            <legend>歩行の向き（画面上）</legend>
-            {([1, -1] as Direction[]).map((d) => (
-              <label key={d} className={t.direction === d ? 'on' : ''}>
-                <input type="radio" name={`dir-${cond}`} checked={t.direction === d} onChange={() => dispatch({ type: 'direction', cond, direction: d })} />
-                {d === 1 ? '左 → 右' : '右 → 左'}
-              </label>
-            ))}
-          </fieldset>
+          <Segmented<Direction>
+            label="歩行の向き（画面上）"
+            options={[
+              { value: 1, text: '左 → 右' },
+              { value: -1, text: '右 → 左' },
+            ]}
+            value={t.direction}
+            onChange={(d) => dispatch({ type: 'direction', cond, direction: d })}
+          />
         </>
       )}
     </div>
@@ -115,19 +116,28 @@ export function VideoScreen({ state, dispatch, onNext }: { state: AppState; disp
     if (state.side && state.side !== side && any && !confirm('解析側を変えると、両条件の設定済みイベントが消去されます。続けますか？')) return;
     dispatch({ type: 'side', side });
   };
+  const missing: string[] = [];
+  if (!state.side) missing.push('解析する側（右・左）が未選択です。');
+  for (const c of CONDITIONS) {
+    const t = state.trials[c];
+    if (!t.loaded) missing.push(`${CONDITION_LABEL[c]}の動画が未選択です。`);
+    else if (!trialProgress(state, c).video) missing.push(`${CONDITION_LABEL[c]}の動画は解析できない状態です（上のメッセージを確認）。`);
+    else if (!t.direction) missing.push(`${CONDITION_LABEL[c]}の歩行の向きが未選択です。`);
+  }
   return (
     <section className="screen">
       <h2>2. 動画と解析側</h2>
       <div className="card">
-        <fieldset className="segmented">
-          <legend>解析する側（両条件で共通）</legend>
-          {(['right', 'left'] as Side[]).map((s) => (
-            <label key={s} className={state.side === s ? 'on' : ''}>
-              <input type="radio" name="side" checked={state.side === s} onChange={() => sideChange(s)} />
-              {s === 'right' ? '右' : '左'}
-            </label>
-          ))}
-        </fieldset>
+        <Segmented<Side>
+          label="解析する側（両条件で共通）"
+          options={[
+            { value: 'right', text: '右' },
+            { value: 'left', text: '左' },
+          ]}
+          value={state.side}
+          onChange={sideChange}
+        />
+        {!state.side && <p className="msg warn">解析する側（右・左）を選んでください。</p>}
         <p className="muted">カメラに近い側の脚が見やすく、遮蔽が少なくなります。</p>
       </div>
       <div className="trial-grid">
@@ -139,6 +149,13 @@ export function VideoScreen({ state, dispatch, onNext }: { state: AppState; disp
         <p className="msg warn">
           2つの動画の解像度が異なります（{a.width}×{a.height} と {b.width}×{b.height}）。同じ設定で撮影したか確認してください。
         </p>
+      )}
+      {missing.length > 0 && (
+        <ul className="msg warn todo">
+          {missing.map((m) => (
+            <li key={m}>{m}</li>
+          ))}
+        </ul>
       )}
       <div className="actions">
         <button type="button" className="btn primary" onClick={onNext}>

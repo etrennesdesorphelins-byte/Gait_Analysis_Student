@@ -54,13 +54,13 @@ await shot('1-student');
 await page.getByRole('button', { name: '次へ：動画の選択' }).click();
 
 // 2. 動画
-await page.locator('label:has-text("右") >> nth=0').click();
+await page.getByRole('radio', { name: '右', exact: true }).click();
 const inputs = page.locator('input[type=file]');
 await inputs.nth(0).setInputFiles(video);
 await inputs.nth(1).setInputFiles(video);
 await expectText('120枚', '動画読込');
-await page.locator('.trial-comfortable label:has-text("左 → 右")').click();
-await page.locator('.trial-slow label:has-text("左 → 右")').click();
+await page.locator('.trial-comfortable').getByRole('radio', { name: '左 → 右' }).tap();
+await page.locator('.trial-slow').getByRole('radio', { name: '左 → 右' }).tap();
 await page.waitForTimeout(800);
 await shot('2-video');
 await page.getByRole('button', { name: '次へ：距離補正' }).click();
@@ -82,7 +82,7 @@ if (!(Math.abs(k - 0.0034) < 0.0034 * 0.01)) failures.push(`補正係数が期�
 // ピンチ相当：拡大ボタン後もタップ座標が元画像座標になること
 await page.getByRole('button', { name: '拡大' }).first().click();
 await page.getByRole('button', { name: '拡大' }).first().click();
-await page.locator('label:has-text("床")').first().click();
+await page.getByRole('radio', { name: /^床/ }).first().tap();
 const box2 = await stage.boundingBox();
 const layer = await page.locator('.viewer-overlay').first().boundingBox();
 // 拡大は表示中央基準なので、拡大後も表示範囲内に残る画像点 (640, 400) をタップする
@@ -102,7 +102,7 @@ if (frameBefore.split('\n')[0] !== metaAfter.split('\n')[0]) console.log('注意
 // 元の床位置 (y=600) に戻す：縮小してからタップ
 await page.getByRole('button', { name: '縮小' }).first().click();
 await page.getByRole('button', { name: '縮小' }).first().click();
-await page.locator('label:has-text("床")').first().click();
+await page.getByRole('radio', { name: /^床/ }).first().tap();
 const layer2 = await page.locator('.viewer-overlay').first().boundingBox();
 await page.touchscreen.tap(layer2.x + (layer2.width * 640) / 1280, layer2.y + (layer2.height * 600) / 720);
 await page.waitForTimeout(300);
