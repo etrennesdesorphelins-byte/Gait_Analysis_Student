@@ -3,6 +3,7 @@
 import { computeCalibration, scaleCalibration, type CalibrationCheck } from '../domain/calibration';
 import type { Condition, Direction, EventKey, FrameRef, Side } from '../domain/types';
 import { disposeVideo, type LoadedVideo } from '../video/loadVideo';
+import type { PoseRun } from '../pose/runPose';
 
 export const CONDITIONS: readonly Condition[] = ['comfortable', 'slow'];
 export const CONDITION_LABEL: Record<Condition, string> = { comfortable: '快適速度', slow: '低速度' };
@@ -30,6 +31,8 @@ export interface TrialState {
   events: Partial<Record<EventKey, FrameRef>>;
   /** この動画上で指定した身長補正（快適速度は必須、低速度は個別補正時のみ） */
   calibration: CalibrationInput | null;
+  /** 骨格推定の原データ（不変）。推定区間が現在の E1〜E5 と異なる場合は再推定が必要 */
+  pose: PoseRun | null;
 }
 
 export type SlowCalibrationMode = 'shared' | 'individual';
@@ -51,6 +54,7 @@ const emptyTrial = (): TrialState => ({
   mirrorConfirmed: false,
   events: {},
   calibration: null,
+  pose: null,
 });
 
 export const initialState = (): AppState => ({
@@ -75,6 +79,8 @@ export type Action =
   | { type: 'calibrationPoint'; cond: Condition; which: 'top' | 'floor'; point: [number, number] | null }
   | { type: 'slowCalibrationMode'; mode: SlowCalibrationMode }
   | { type: 'sameSetupConfirmed'; value: boolean }
+  | { type: 'poseDone'; cond: Condition; run: PoseRun }
+  | { type: 'poseClear'; cond: Condition }
   | { type: 'reset' };
 
 function patchTrial(s: AppState, cond: Condition, patch: Partial<TrialState>): AppState {
@@ -92,8 +98,8 @@ export function reducer(s: AppState, a: Action): AppState {
         ...s,
         side: a.side,
         trials: {
-          comfortable: { ...s.trials.comfortable, events: {} },
-          slow: { ...s.trials.slow, events: {} },
+          comfortable: { ...s.trials.comfortable, events: {}, pose: null },
+          slow: { ...s.trials.slow, events: {}, pose: null },
         },
       };
     case 'videoLoading':
@@ -131,6 +137,10 @@ export function reducer(s: AppState, a: Action): AppState {
       return { ...s, slowCalibrationMode: a.mode };
     case 'sameSetupConfirmed':
       return { ...s, sameSetupConfirmed: a.value };
+    case 'poseDone':
+      return patchTrial(s, a.cond, { pose: a.run });
+    case 'poseClear':
+      return patchTrial(s, a.cond, { pose: null });
     case 'reset':
       for (const c of CONDITIONS) disposeVideo(s.trials[c].loaded);
       return initialState();
@@ -210,6 +220,21 @@ export interface TrialProgress {
   direction: boolean;
   calibration: boolean;
   events: boolean;
+  pose: boolean;
+}
+
+/** 推定区間（E1〜E5）。イベントが揃い順序が正しいときのみ。 */
+export function poseRange(t: TrialState): { first: number; last: number } | null {
+  const a = t.events.ic1;
+  const b = t.events.ic2;
+  if (!a || !b || b.index <= a.index) return null;
+  return { first: a.index, last: b.index };
+}
+
+/** 推定結果が現在の区間と一致するか */
+export function poseIsCurrent(t: TrialState): boolean {
+  const r = poseRange(t);
+  return !!t.pose && !!r && t.pose.first === r.first && t.pose.last === r.last;
 }
 
 export function trialProgress(s: AppState, cond: Condition): TrialProgress {
@@ -221,6 +246,7 @@ export function trialProgress(s: AppState, cond: Condition): TrialProgress {
     direction: t.direction !== null,
     calibration: resolveCalibration(s, cond).mPerPx !== null,
     events: ['ic1', 'contraTO', 'contraIC', 'to', 'ic2'].every((k) => t.events[k as EventKey]),
+    pose: poseIsCurrent(t),
   };
 }
 

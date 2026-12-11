@@ -130,3 +130,16 @@ input[type='text'] { width: 100%; }
 .event-head { display: grid; }
 .event-value { font-variant-numeric: tabular-nums; }
 .event-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 骨格推定 */
+.pose-progress { display: grid; gap: 8px; margin: 10px 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #f7f9fc; }
+.pose-progress progress { width: 100%; height: 18px; }
+.actions.start { justify-content: flex-start; }
+.panel h4 { margin: 14px 0 6px; font-size: 0.95rem; }
+.quality-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.quality-list li { display: flex; align-items: center; gap: 10px; }
+.quality-list li.bad span { color: var(--error); font-weight: 600; }
+table.quality { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+table.quality th, table.quality td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: right; }
+table.quality th:first-child, table.quality td:first-child { text-align: left; }
+table.quality tr.ref td { font-weight: 600; }

@@ -12,7 +12,7 @@
 | R02 | 動画選択・再生・コマ送り | 実装済・未検証 | 画面2（[VideoScreen.tsx](../src/app/screens/VideoScreen.tsx)）、[FrameViewer.tsx](../src/components/FrameViewer.tsx)（±1/±10、0.25/0.5/1倍再生、拡大・ピンチ）。iPad 実機・実撮影動画は未確認 |
 | R03 | 身長による距離補正 | 実装済・未検証 | 画面3（[CalibrationScreen.tsx](../src/app/screens/CalibrationScreen.tsx)）。低速度は共通係数（撮影条件の確認必須）または個別補正。拡大時のタップ座標変換を PC で確認 |
 | R04 | 手動5イベント | 実装済・未検証 | 画面4（[EventsScreen.tsx](../src/app/screens/EventsScreen.tsx)）。順序エラー表示、時間系指標の即時表示 |
-| R05 | 骨格推定・進捗・中止 | 基盤のみ | [src/pose/poseEstimator.ts](../src/pose/poseEstimator.ts)、検証ページ2。人物動画では未確認 |
+| R05 | 骨格推定・進捗・中止 | 実装済・未検証 | 画面5（[PoseScreen.tsx](../src/app/screens/PoseScreen.tsx)、[runPose.ts](../src/pose/runPose.ts)）。E1〜E5 全フレーム（間引きなし）、Full/Lite・入力解像度・GPU/CPU 選択、進捗・残り時間・中止・再試行、品質表示（[quality.ts](../src/pose/quality.ts)）。E1/E5 変更で無効化。**人物が写った動画では未確認**（PC 試験は人物なし合成動画で流れのみ確認） |
 | R06 | ランドマーク手動修正・履歴 | 未着手 | |
 | R07 | 時間距離因子・角度・品質 | 基盤のみ | 時間距離因子・3関節角度・101点正規化・ピーク値（[normalize.ts](../src/domain/normalize.ts)、[kinematics.ts](../src/domain/kinematics.ts)）、単体テスト合格。結果画面は未実装 |
 | R08 | 条件比較・グラフ同期 | 未着手 | 差・変化率・%pt の関数のみ |

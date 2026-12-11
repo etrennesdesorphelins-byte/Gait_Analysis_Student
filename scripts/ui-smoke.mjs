@@ -135,6 +135,43 @@ await page.waitForTimeout(300);
 await page.locator('.event-list li').nth(2).getByRole('button', { name: 'この画像に変更' }).click();
 await expectText('順序エラー', '順序エラー検出');
 await shot('5-order-error');
+// E3 を 30 に戻す
+await page.getByRole('button', { name: '10フレーム進む' }).click();
+await page.getByRole('button', { name: '10フレーム進む' }).click();
+await page.waitForTimeout(300);
+await page.locator('.event-list li').nth(2).getByRole('button', { name: 'この画像に変更' }).click();
+if (await page.getByText('順序エラー').count()) failures.push('E3 を戻しても順序エラーが残る');
+
+// 5. 骨格推定（合成動画には人物がいないため、全フレーム「人物未検出」が正しい結果）
+await page.getByRole('button', { name: '次へ', exact: true }).click();
+await expectText('E1 #10 〜 E5 #50（41 枚、間引きなし）', '推定区間');
+await page.getByRole('radio', { name: /^Lite/ }).tap();
+await page.getByRole('radio', { name: /^低メモリ/ }).tap();
+await page.getByRole('radio', { name: 'CPU', exact: true }).tap();
+// 中止 → 再試行
+await page.getByRole('button', { name: '推定を開始' }).click();
+await page.getByRole('button', { name: '中止' }).waitFor({ timeout: 30000 });
+if (!(await page.getByRole('button', { name: '全消去' }).isDisabled())) failures.push('推定中に全消去が押せる');
+await page.getByRole('button', { name: '中止' }).click();
+await expectText('推定を中止しました', '推定の中止');
+const tPose = Date.now();
+await page.getByRole('button', { name: '再試行' }).click();
+try {
+  await page.getByText('人物未検出 41 枚').waitFor({ timeout: 120000 });
+  console.log(`骨格推定（Lite・CPU・640px、41枚）: ${((Date.now() - tPose) / 1000).toFixed(1)} s`);
+} catch {
+  failures.push('骨格推定が完了しない');
+}
+if (!(await page.locator('.chip.cond.comfortable').innerText()).includes('推定✓')) failures.push('進捗に推定✓が出ない');
+await shot('7-pose');
+// E5 を変えると推定結果が無効になる
+await page.locator('.stepper button', { hasText: 'イベント' }).click();
+await page.locator('.event-list li').nth(4).getByRole('button', { name: '表示' }).click();
+await page.getByRole('button', { name: '1フレーム進む' }).click();
+await page.waitForTimeout(300);
+await page.locator('.event-list li').nth(4).getByRole('button', { name: 'この画像に変更' }).click();
+await page.locator('.stepper button', { hasText: '骨格推定' }).click();
+await expectText('以前の推定結果は使えません', 'E5 変更での推定無効化');
 
 // 縦向き
 await page.setViewportSize({ width: 820, height: 1180 });

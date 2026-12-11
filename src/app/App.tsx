@@ -2,6 +2,7 @@
 import { useEffect, useReducer, useState } from 'react';
 import { CalibrationScreen } from './screens/CalibrationScreen';
 import { EventsScreen } from './screens/EventsScreen';
+import { PoseScreen } from './screens/PoseScreen';
 import { StudentScreen } from './screens/StudentScreen';
 import { VideoScreen } from './screens/VideoScreen';
 import { CONDITION_LABEL, CONDITIONS, hasAnyData, initialState, reducer, trialProgress, validateStudent } from './state';
@@ -13,7 +14,7 @@ const SCREENS: { id: ScreenId; label: string; ready: boolean }[] = [
   { id: 'video', label: '動画・解析側', ready: true },
   { id: 'calibration', label: '距離補正', ready: true },
   { id: 'events', label: 'イベント', ready: true },
-  { id: 'pose', label: '骨格推定', ready: false },
+  { id: 'pose', label: '骨格推定', ready: true },
   { id: 'edit', label: '手動修正', ready: false },
   { id: 'results', label: '結果比較', ready: false },
   { id: 'export', label: 'PDF・保存', ready: false },
@@ -24,6 +25,7 @@ const base = import.meta.env.BASE_URL;
 export function App() {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
   const [screen, setScreen] = useState<ScreenId>('student');
+  const [busy, setBusy] = useState(false);
 
   // タブ終了・再読み込み時の注意（作業データは保存されない：要件 §11）
   useEffect(() => {
@@ -64,6 +66,7 @@ export function App() {
               ['動画', p.video && p.direction],
               ['補正', p.calibration],
               ['イベント', p.events],
+              ['推定', p.pose],
             ] as const;
             return (
               <span key={c} className={`chip cond ${c}`}>
@@ -72,14 +75,14 @@ export function App() {
             );
           })}
         </div>
-        <button type="button" className="btn danger small" onClick={clearAll}>
+        <button type="button" className="btn danger small" onClick={clearAll} disabled={busy}>
           全消去
         </button>
       </header>
 
       <nav className="stepper" aria-label="手順">
         {SCREENS.map((s, i) => (
-          <button key={s.id} type="button" className={`step ${screen === s.id ? 'on' : ''}`} disabled={!s.ready} onClick={() => setScreen(s.id)} aria-current={screen === s.id ? 'step' : undefined}>
+          <button key={s.id} type="button" className={`step ${screen === s.id ? 'on' : ''}`} disabled={!s.ready || busy} onClick={() => setScreen(s.id)} aria-current={screen === s.id ? 'step' : undefined}>
             <span className="num">{i + 1}</span>
             {s.label}
             {!s.ready && <span className="soon">準備中</span>}
@@ -91,7 +94,10 @@ export function App() {
         {screen === 'student' && <StudentScreen state={state} dispatch={dispatch} onNext={next('video')} />}
         {screen === 'video' && <VideoScreen state={state} dispatch={dispatch} onNext={next('calibration')} />}
         {screen === 'calibration' && <CalibrationScreen state={state} dispatch={dispatch} onNext={next('events')} />}
-        {screen === 'events' && <EventsScreen state={state} dispatch={dispatch} onNext={() => alert('骨格推定以降は準備中です。')} onGoVideo={() => setScreen('video')} />}
+        {screen === 'events' && <EventsScreen state={state} dispatch={dispatch} onNext={next('pose')} onGoVideo={() => setScreen('video')} />}
+        {screen === 'pose' && (
+          <PoseScreen state={state} dispatch={dispatch} onNext={() => alert('手動修正以降は準備中です。')} onGoEvents={() => setScreen('events')} onRunning={setBusy} />
+        )}
       </main>
 
       <footer className="app-footer">
