@@ -4,6 +4,7 @@ import { computeCalibration, scaleCalibration, type CalibrationCheck } from '../
 import type { Condition, Direction, EventKey, FrameRef, Side } from '../domain/types';
 import { disposeVideo, type LoadedVideo } from '../video/loadVideo';
 import type { PoseRun } from '../pose/runPose';
+import type { LandmarkKey } from '../pose/landmarks';
 
 export const CONDITIONS: readonly Condition[] = ['comfortable', 'slow'];
 export const CONDITION_LABEL: Record<Condition, string> = { comfortable: '快適速度', slow: '低速度' };
@@ -33,11 +34,28 @@ export interface TrialState {
   calibration: CalibrationInput | null;
   /** 骨格推定の原データ（不変）。推定区間が現在の E1〜E5 と異なる場合は再推定が必要 */
   pose: PoseRun | null;
+  /** 手動修正（原推定とは別管理：要件 §7）。推定をやり直すと破棄 */
+  edits: EditMap;
+  undo: EditMap[];
+  redo: EditMap[];
 }
+
+/** 手動で指定した点。null は「学生が欠測と判断」 */
+export type ManualPoint = { xPx: number; yPx: number } | null;
+/** フレーム番号 → 点 → 手動点 */
+export type EditMap = Readonly<Record<number, Readonly<Partial<Record<LandmarkKey, ManualPoint>>>>>;
+
+/** 低信頼度の自動推定点の扱い（設定として記録し PDF に記載） */
+export type LowConfidencePolicy = 'exclude' | 'use';
+
+const HISTORY_LIMIT = 200;
 
 export type SlowCalibrationMode = 'shared' | 'individual';
 
 export interface AppState {
+  /** 端末内の乱数 ID（認証用途には使わない） */
+  analysisId: string;
+  lowConfidencePolicy: LowConfidencePolicy;
   student: StudentInfo;
   side: Side | null;
   trials: Record<Condition, TrialState>;
@@ -55,9 +73,20 @@ const emptyTrial = (): TrialState => ({
   events: {},
   calibration: null,
   pose: null,
+  edits: {},
+  undo: [],
+  redo: [],
 });
 
+function newAnalysisId(): string {
+  const b = new Uint8Array(6);
+  crypto.getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 export const initialState = (): AppState => ({
+  analysisId: newAnalysisId(),
+  lowConfidencePolicy: 'exclude',
   student: { id: '', name: '', heightText: '', consent: false },
   side: null,
   trials: { comfortable: emptyTrial(), slow: emptyTrial() },
@@ -81,10 +110,40 @@ export type Action =
   | { type: 'sameSetupConfirmed'; value: boolean }
   | { type: 'poseDone'; cond: Condition; run: PoseRun }
   | { type: 'poseClear'; cond: Condition }
+  | { type: 'editPoint'; cond: Condition; frame: number; key: LandmarkKey; point: ManualPoint }
+  | { type: 'editPoints'; cond: Condition; frame: number; points: Partial<Record<LandmarkKey, ManualPoint>> }
+  | { type: 'editRevertPoint'; cond: Condition; frame: number; key: LandmarkKey }
+  | { type: 'editRevertFrame'; cond: Condition; frame: number }
+  | { type: 'editRevertAll'; cond: Condition }
+  | { type: 'editUndo'; cond: Condition }
+  | { type: 'editRedo'; cond: Condition }
+  | { type: 'lowConfidencePolicy'; policy: LowConfidencePolicy }
   | { type: 'reset' };
 
 function patchTrial(s: AppState, cond: Condition, patch: Partial<TrialState>): AppState {
   return { ...s, trials: { ...s.trials, [cond]: { ...s.trials[cond], ...patch } } };
+}
+
+function withFrame(e: EditMap, frame: number, points: Partial<Record<LandmarkKey, ManualPoint>>): EditMap {
+  const out: Record<number, Partial<Record<LandmarkKey, ManualPoint>>> = { ...e };
+  if (Object.keys(points).length === 0) delete out[frame];
+  else out[frame] = points;
+  return out;
+}
+
+function setPoints(e: EditMap, frame: number, points: Partial<Record<LandmarkKey, ManualPoint>>): EditMap {
+  return withFrame(e, frame, { ...(e[frame] ?? {}), ...points });
+}
+
+/** 修正を確定し、履歴に積む（Redo は破棄） */
+function commitEdits(s: AppState, cond: Condition, edits: EditMap): AppState {
+  const t = s.trials[cond];
+  return patchTrial(s, cond, { edits, undo: [...t.undo, t.edits].slice(-HISTORY_LIMIT), redo: [] });
+}
+
+/** 修正された点の数 */
+export function editCount(e: EditMap): number {
+  return Object.values(e).reduce((n, f) => n + Object.keys(f).length, 0);
 }
 
 export function reducer(s: AppState, a: Action): AppState {
@@ -98,8 +157,8 @@ export function reducer(s: AppState, a: Action): AppState {
         ...s,
         side: a.side,
         trials: {
-          comfortable: { ...s.trials.comfortable, events: {}, pose: null },
-          slow: { ...s.trials.slow, events: {}, pose: null },
+          comfortable: { ...s.trials.comfortable, events: {}, pose: null, edits: {}, undo: [], redo: [] },
+          slow: { ...s.trials.slow, events: {}, pose: null, edits: {}, undo: [], redo: [] },
         },
       };
     case 'videoLoading':
@@ -138,9 +197,43 @@ export function reducer(s: AppState, a: Action): AppState {
     case 'sameSetupConfirmed':
       return { ...s, sameSetupConfirmed: a.value };
     case 'poseDone':
-      return patchTrial(s, a.cond, { pose: a.run });
+      return patchTrial(s, a.cond, { pose: a.run, edits: {}, undo: [], redo: [] });
     case 'poseClear':
-      return patchTrial(s, a.cond, { pose: null });
+      return patchTrial(s, a.cond, { pose: null, edits: {}, undo: [], redo: [] });
+    case 'editPoint':
+      return commitEdits(s, a.cond, setPoints(s.trials[a.cond].edits, a.frame, { [a.key]: a.point }));
+    case 'editPoints':
+      return commitEdits(s, a.cond, setPoints(s.trials[a.cond].edits, a.frame, a.points));
+    case 'editRevertPoint': {
+      const e = s.trials[a.cond].edits;
+      const f = e[a.frame];
+      if (!f || !(a.key in f)) return s;
+      const rest = { ...f };
+      delete rest[a.key];
+      return commitEdits(s, a.cond, withFrame(e, a.frame, rest));
+    }
+    case 'editRevertFrame': {
+      const e = s.trials[a.cond].edits;
+      if (!e[a.frame]) return s;
+      return commitEdits(s, a.cond, withFrame(e, a.frame, {}));
+    }
+    case 'editRevertAll':
+      if (Object.keys(s.trials[a.cond].edits).length === 0) return s;
+      return commitEdits(s, a.cond, {});
+    case 'editUndo': {
+      const t = s.trials[a.cond];
+      const prev = t.undo.at(-1);
+      if (!prev) return s;
+      return patchTrial(s, a.cond, { edits: prev, undo: t.undo.slice(0, -1), redo: [...t.redo, t.edits] });
+    }
+    case 'editRedo': {
+      const t = s.trials[a.cond];
+      const next = t.redo.at(-1);
+      if (!next) return s;
+      return patchTrial(s, a.cond, { edits: next, redo: t.redo.slice(0, -1), undo: [...t.undo, t.edits] });
+    }
+    case 'lowConfidencePolicy':
+      return { ...s, lowConfidencePolicy: a.policy };
     case 'reset':
       for (const c of CONDITIONS) disposeVideo(s.trials[c].loaded);
       return initialState();

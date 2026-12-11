@@ -2,7 +2,9 @@
 
 理学療法学科「動作分析学」正常歩行演習のための、端末内で完結する静的Webアプリです。仕様の正本は [Requirements_Definition.md](Requirements_Definition.md)、技術方針は [Technical_Proposal.md](Technical_Proposal.md)、実装状況は [docs/Implementation_Status.md](docs/Implementation_Status.md) を参照してください。
 
-> **現在の段階：技術検証（Phase 2）。授業では使用しないでください。**
+> **現在の段階：開発版（0.2.0）。全8画面（学生情報〜PDF保存）を実装済みですが、iPad 実機・人物が写った実動画での確認が未完了です。授業では使用しないでください。**
+>
+> 未対応：CSV・PNG・JSON の保存と再読込（R10）、説明ページ（R11）、発展項目・歩行戦略マップ・詳細8イベント・動画ハッシュ（SHOULD）。
 
 ## 個人情報の方針
 
@@ -22,8 +24,19 @@ npm run dev       # 開発サーバ（http://localhost:5173/）
 npm test          # 単体テスト（Vitest）
 npm run build     # 本番ビルド（dist/、CSP を注入）
 npm run preview   # ビルド結果の確認（http://localhost:4173/Gait_Analysis_Student/）
-npm run smoke     # PC 補助の自動試験（preview 起動中に実行。ローカルの Microsoft Edge を使用）
+npm run smoke     # PC 補助の自動試験：技術検証ページ（preview 起動中に実行。ローカルの Microsoft Edge を使用）
+npm run ui-smoke  # PC 補助の自動試験：本体画面の通し操作（下記）
 ```
+
+### 本体画面の通し試験
+
+```bash
+VITE_E2E=1 npm run build   # 試験用フック入りでビルド（公開版には含めない）
+npm run preview
+npm run ui-smoke           # 学生情報 → … → PDF 作成・ダウンロードまで
+```
+
+合成動画には人物が写っていないため、試験用フックで骨格データを注入して手動修正・結果・PDF を試験します。フックのない公開版に対して実行すると、画面1〜5のみを試験します。
 
 ### iPad での確認
 

@@ -1,6 +1,8 @@
 // 本体画面の通し試験（PC 補助）。iPad 相当のタッチ・画面サイズで、合成動画を使って
 // 学生情報 → 動画・解析側 → 距離補正（タップ）→ 5イベント を操作する。
-// 使い方：npm run build && npm run preview（別ターミナル）→ node scripts/ui-smoke.mjs [baseURL]
+// 使い方：VITE_E2E=1 npm run build && npm run preview（別ターミナル）→ node scripts/ui-smoke.mjs [baseURL]
+// VITE_E2E=1 のビルドでは、人物のいない合成動画に骨格データを注入して手動修正・結果・PDF まで試験する。
+// 公開版（フックなし）に対しては 1〜5 のみ試験する（UI_E2E_REQUIRED=1 で失敗扱い）。
 // 環境変数 UI_SHOTS=フォルダ でスクリーンショットを保存。
 import { chromium } from 'playwright-core';
 import { join } from 'node:path';
@@ -172,6 +174,139 @@ await page.waitForTimeout(300);
 await page.locator('.event-list li').nth(4).getByRole('button', { name: 'この画像に変更' }).click();
 await page.locator('.stepper button', { hasText: '骨格推定' }).click();
 await expectText('以前の推定結果は使えません', 'E5 変更での推定無効化');
+
+// 6〜8. 手動修正・結果・PDF。合成動画には人物がいないため、自動試験フック（VITE_E2E=1 のビルドのみ）で
+// 歩行する棒人間の骨格データを推定結果として注入する。
+if (!(await page.evaluate(() => !!window.__gaitE2E))) {
+  // 公開版（フックなし）に対して実行した場合。6〜8 の通し試験には VITE_E2E=1 のビルドが必要
+  console.log('注意：自動試験フックがないため、手動修正・結果・PDF の試験（6〜8）は省略しました。');
+  if (process.env.UI_E2E_REQUIRED === '1') failures.push('自動試験フックがない（VITE_E2E=1 でビルドしてください）');
+} else {
+  await page.evaluate(async () => {
+    const { dispatch, getState } = window.__gaitE2E;
+    const ref = (v, i) => ({ index: i, ptsSec: v.frames[i].ptsSec, captureSec: v.frames[i].ptsSec - v.frames[0].ptsSec });
+    const s0 = getState();
+    const sv = s0.trials.slow.loaded.video;
+    [12, 22, 32, 42, 52].forEach((i, k) => dispatch({ type: 'event', cond: 'slow', key: ['ic1', 'contraTO', 'contraIC', 'to', 'ic2'][k], frame: ref(sv, i) }));
+    const deg = Math.PI / 180;
+    const leg = (hip, p, len) => {
+      const th = (25 * Math.cos(2 * Math.PI * p) - 5) * deg;
+      const kf = (5 + 15 * Math.exp(-(((p - 0.12) / 0.07) ** 2)) + 55 * Math.exp(-(((p - 0.72) / 0.12) ** 2))) * deg;
+      const knee = { x: hip.x + len * Math.sin(th), y: hip.y + len * Math.cos(th) };
+      const ankle = { x: knee.x + len * Math.sin(th - kf), y: knee.y + len * Math.cos(th - kf) };
+      const a = 10 * Math.sin(2 * Math.PI * p) * deg;
+      const rot = (dx, dy) => ({ x: ankle.x + dx * Math.cos(a) - dy * Math.sin(a), y: ankle.y + dx * Math.sin(a) + dy * Math.cos(a) });
+      return { knee, ankle, heel: rot(-15, 18), toe: rot(48, 20) };
+    };
+    const poseAt = (p, stride) => {
+      const hip = { x: 200 + stride * p, y: 300 + 5 * Math.cos(4 * Math.PI * p) };
+      const R = leg(hip, p, 160);
+      const L = leg(hip, (p + 0.5) % 1, 160);
+      const pt = (q, v = 0.9) => ({ xPx: q.x, yPx: q.y, visibility: v });
+      return {
+        rightShoulder: pt({ x: hip.x + 12, y: hip.y - 200 }), leftShoulder: pt({ x: hip.x + 8, y: hip.y - 200 }, 0.6),
+        rightHip: pt(hip), leftHip: pt({ x: hip.x - 4, y: hip.y }, 0.6),
+        rightKnee: pt(R.knee), leftKnee: pt(L.knee, 0.6), rightAnkle: pt(R.ankle), leftAnkle: pt(L.ankle, 0.6),
+        rightHeel: pt(R.heel), leftHeel: pt(L.heel, 0.6),
+        // 足趾は一部のフレームで低信頼度（除外の扱いを試験）
+        rightToe: pt(R.toe, p > 0.3 && p < 0.36 ? 0.3 : 0.9), leftToe: pt(L.toe, 0.6),
+      };
+    };
+    // 状態の反映（再描画）を待ってから読む
+    await new Promise((r) => setTimeout(r, 100));
+    const s = getState();
+    for (const [cond, stride] of [['comfortable', 700], ['slow', 560]]) {
+      const ev = s.trials[cond].events;
+      const first = ev.ic1.index;
+      const last = ev.ic2.index;
+      const frames = [];
+      for (let i = first; i <= last; i++) frames.push(poseAt((i - first) / (last - first), stride));
+      dispatch({ type: 'poseDone', cond, run: { first, last, frames, settings: { model: 'lite', delegate: 'CPU', inputLongSide: 640, threshold: 0.5 }, delegateUsed: 'CPU', modelVersion: 'e2e-synthetic', elapsedMs: 0 } });
+    }
+  });
+  if (!(await page.locator('.chip.cond.slow').innerText()).includes('推定✓')) failures.push('注入後に低速度の推定✓が出ない');
+
+  // 6. 手動修正：ドラッグ → Undo → Redo → 全体リセット → Undo
+  await page.locator('.stepper button', { hasText: '手動修正' }).click();
+  await expectText('修正箇所一覧（0 点）', '修正前の一覧');
+  const anglesText = async () => (await page.locator('.panel .meta').first().innerText()).replace(/\s+/g, ' ');
+  const before = await anglesText();
+  const knee = await page.evaluate(() => window.__gaitE2E.getState().trials.comfortable.pose.frames[0].rightKnee);
+  const ov = await page.locator('.viewer-overlay').first().boundingBox();
+  const kx = ov.x + (ov.width * knee.xPx) / 1280;
+  const ky = ov.y + (ov.height * knee.yPx) / 720;
+  await page.mouse.move(kx, ky);
+  await page.mouse.down();
+  await page.mouse.move(kx + 25, ky + 5, { steps: 6 });
+  await page.mouse.up();
+  await expectText('修正箇所一覧（1 点）', 'ドラッグで膝を修正');
+  const after = await anglesText();
+  console.log(`修正前: ${before}\n修正後: ${after}`);
+  if (before === after) failures.push('ドラッグ後も角度表示が変わらない');
+  await page.getByRole('button', { name: /元に戻す/ }).click();
+  await expectText('修正箇所一覧（0 点）', 'Undo');
+  if ((await anglesText()) !== before) failures.push('Undo 後に角度が元に戻らない');
+  await page.getByRole('button', { name: /やり直す/ }).click();
+  await expectText('修正箇所一覧（1 点）', 'Redo');
+  // 選択した点を 1px 動かす・欠測にする
+  await page.getByRole('button', { name: '右へ1px' }).click();
+  await page.getByRole('radio', { name: '右踵' }).click();
+  await page.getByRole('button', { name: '欠測にする' }).click();
+  await expectText('修正箇所一覧（2 点）', '欠測指定');
+  await page.getByRole('button', { name: '全体リセット' }).click();
+  await expectText('修正箇所一覧（0 点）', '全体リセット');
+  await page.getByRole('button', { name: /元に戻す/ }).click();
+  await expectText('修正箇所一覧（2 点）', '全体リセットの Undo');
+  await shot('8-edit');
+  // 欠測にした踵は E1 のものではない（フレーム 10 の右踵＝E1 の接地点）ため、距離は算出される想定
+  const e1heel = await page.evaluate(() => window.__gaitE2E.getState().trials.comfortable.edits[10]?.rightHeel);
+  if (e1heel !== null) failures.push('E1（フレーム10）の右踵が欠測指定になっていない');
+
+  // 7. 結果：E1 の踵を欠測にしたので快適速度の距離は「—」、低速度は数値
+  await page.locator('.stepper button', { hasText: '結果比較' }).click();
+  await expectText('時間距離因子', '結果画面');
+  const speedRow = await page.locator('.result-table tr', { hasText: '歩行速度' }).first().innerText();
+  console.log(`歩行速度の行: ${speedRow.replace(/\s+/g, ' ')}`);
+  if (!/—/.test(speedRow)) failures.push('E1 の踵欠測なのに快適速度の速度が表示される');
+  const cadRow = await page.locator('.result-table tr', { hasText: '歩行率' }).first().innerText();
+  console.log(`歩行率の行: ${cadRow.replace(/\s+/g, ' ')}`);
+  // 快適 E1=10, E5=51 → 41/60 s → 175.6 歩/分、低速度 40/60 s → 180.0
+  if (!cadRow.includes('175.6') || !cadRow.includes('180.0')) failures.push('歩行率が期待値（175.6 / 180.0）と異なる');
+  await page.locator('#cursor').fill('72');
+  await expectText('72% の角度', 'カーソルのスライダー');
+  const cur = await page.locator('.cursor-values').innerText();
+  if (!/膝関節\s+-?\d+\.\d°\s+-?\d+\.\d°/.test(cur)) failures.push(`カーソル位置の膝角度が数値でない: ${cur}`);
+  // グラフをタップしてカーソルを同期
+  const svg = await page.locator('.chart svg').first().boundingBox();
+  await page.mouse.click(svg.x + svg.width * (46 + (640 - 58) * 0.3) / 640, svg.y + svg.height / 2);
+  await expectText('30% の角度', 'グラフのタップでカーソル同期');
+  if ((await page.locator('.cursor-frame canvas').count()) < 2) failures.push('両条件の実フレーム画像が表示されない');
+  await shot('9-results');
+
+  // 8. PDF：作成 → ダウンロード
+  await page.locator('.stepper button', { hasText: 'PDF・保存' }).click();
+  await page.locator('label', { hasText: '骨格を重ねた連続写真' }).locator('input').check();
+  const tPdf = Date.now();
+  await page.getByRole('button', { name: 'PDF を作成' }).click();
+  try {
+    await page.getByText(/ページ・[\d.]+ MB/).waitFor({ timeout: 180_000 });
+    console.log(`PDF 作成: ${((Date.now() - tPdf) / 1000).toFixed(1)} s・${(await page.locator('.made p').first().innerText()).replace(/\s+/g, ' ')}`);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'ダウンロード' }).click()]);
+    const pdfPath = join(shots ?? process.env.TEMP ?? '.', 'ui-report.pdf');
+    await dl.saveAs(pdfPath);
+    const { PDFDocument } = await import('pdf-lib');
+    const { readFileSync } = await import('node:fs');
+    const bytes = readFileSync(pdfPath);
+    const doc = await PDFDocument.load(bytes);
+    console.log(`PDF: ${dl.suggestedFilename()}・${doc.getPageCount()} ページ・${(bytes.length / 1e6).toFixed(2)} MB`);
+    if (dl.suggestedFilename() !== '歩行解析レポート_0012345_検証_髙﨑.pdf') failures.push(`PDF のファイル名が不正: ${dl.suggestedFilename()}`);
+    if (doc.getPageCount() !== 9) failures.push(`PDF のページ数が想定（9）と異なる: ${doc.getPageCount()}`);
+  } catch (e) {
+    failures.push(`PDF を作成・保存できない: ${e.message}`);
+  }
+  await shot('10-export');
+  await page.locator('.stepper button', { hasText: 'イベント' }).click();
+}
 
 // 縦向き
 await page.setViewportSize({ width: 820, height: 1180 });

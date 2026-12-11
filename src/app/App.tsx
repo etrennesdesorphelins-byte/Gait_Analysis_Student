@@ -1,8 +1,11 @@
 // 画面遷移（要件 §3）：学生情報 → 動画・解析側 → 距離補正 → イベント → 骨格推定 → 修正 → 結果 → 出力。
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { CalibrationScreen } from './screens/CalibrationScreen';
+import { EditScreen } from './screens/EditScreen';
 import { EventsScreen } from './screens/EventsScreen';
+import { ExportScreen } from './screens/ExportScreen';
 import { PoseScreen } from './screens/PoseScreen';
+import { ResultsScreen } from './screens/ResultsScreen';
 import { StudentScreen } from './screens/StudentScreen';
 import { VideoScreen } from './screens/VideoScreen';
 import { CONDITION_LABEL, CONDITIONS, hasAnyData, initialState, reducer, trialProgress, validateStudent } from './state';
@@ -15,15 +18,22 @@ const SCREENS: { id: ScreenId; label: string; ready: boolean }[] = [
   { id: 'calibration', label: '距離補正', ready: true },
   { id: 'events', label: 'イベント', ready: true },
   { id: 'pose', label: '骨格推定', ready: true },
-  { id: 'edit', label: '手動修正', ready: false },
-  { id: 'results', label: '結果比較', ready: false },
-  { id: 'export', label: 'PDF・保存', ready: false },
+  { id: 'edit', label: '手動修正', ready: true },
+  { id: 'results', label: '結果比較', ready: true },
+  { id: 'export', label: 'PDF・保存', ready: true },
 ];
 
 const base = import.meta.env.BASE_URL;
 
 export function App() {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
+  // 自動試験専用（VITE_E2E=1 でビルドした場合のみ）。人物のいない合成動画に骨格データを注入するために使う
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  useEffect(() => {
+    if (import.meta.env.VITE_E2E !== '1') return;
+    (window as unknown as { __gaitE2E: unknown }).__gaitE2E = { dispatch, getState: () => stateRef.current };
+  }, []);
   const [screen, setScreen] = useState<ScreenId>('student');
   const [busy, setBusy] = useState(false);
 
@@ -96,8 +106,11 @@ export function App() {
         {screen === 'calibration' && <CalibrationScreen state={state} dispatch={dispatch} onNext={next('events')} />}
         {screen === 'events' && <EventsScreen state={state} dispatch={dispatch} onNext={next('pose')} onGoVideo={() => setScreen('video')} />}
         {screen === 'pose' && (
-          <PoseScreen state={state} dispatch={dispatch} onNext={() => alert('手動修正以降は準備中です。')} onGoEvents={() => setScreen('events')} onRunning={setBusy} />
+          <PoseScreen state={state} dispatch={dispatch} onNext={next('edit')} onGoEvents={() => setScreen('events')} onRunning={setBusy} />
         )}
+        {screen === 'edit' && <EditScreen state={state} dispatch={dispatch} onNext={next('results')} onGoPose={() => setScreen('pose')} />}
+        {screen === 'results' && <ResultsScreen state={state} onNext={next('export')} onGoEdit={() => setScreen('edit')} />}
+        {screen === 'export' && <ExportScreen state={state} onRunning={setBusy} />}
       </main>
 
       <footer className="app-footer">

@@ -38,25 +38,63 @@ export interface Joints {
   toe: Vec2;
 }
 
-export function sagittalAngles(j: Joints): SagittalAngles {
-  const vT = vsub(j.K, j.H); // 大腿（下向き）
-  const vS = vsub(j.A, j.K); // 下腿（下向き）
-  const vB = vsub(j.H, j.S); // 体幹（下向き）
-  const f = vsub(j.toe, j.heel); // 足部（踵→足趾）
-  const u = vsub(j.K, j.A); // 下腿（上向き）
+/** 股屈曲相当角 = wrap(beta(K−H) − beta(H−S)) */
+export function hipAngle(S: Vec2, H: Vec2, K: Vec2): number {
+  return wrap(beta(vsub(K, H)) - beta(vsub(H, S)));
+}
 
+/** 膝屈曲角 = wrap(beta(K−H) − beta(A−K)) */
+export function kneeAngle(H: Vec2, K: Vec2, A: Vec2): number {
+  return wrap(beta(vsub(K, H)) - beta(vsub(A, K)));
+}
+
+/** 足関節背屈相当角 = wrap(90 − wrap(shankUpAngle − footAngle)) */
+export function ankleAngle(K: Vec2, A: Vec2, heel: Vec2, toe: Vec2): number {
+  const f = vsub(toe, heel); // 足部（踵→足趾）
+  const u = vsub(K, A); // 下腿（上向き）
   const footAngle = Math.atan2(f.Y, f.X) * DEG;
   const shankUpAngle = Math.atan2(u.Y, u.X) * DEG;
-  const ankle = wrap(90 - wrap(shankUpAngle - footAngle));
+  return wrap(90 - wrap(shankUpAngle - footAngle));
+}
 
+export function sagittalAngles(j: Joints): SagittalAngles {
   const KA = vsub(j.K, j.A);
   const HA = vsub(j.H, j.A);
   return {
-    hip: wrap(beta(vT) - beta(vB)),
-    knee: wrap(beta(vT) - beta(vS)),
-    ankle,
+    hip: hipAngle(j.S, j.H, j.K),
+    knee: kneeAngle(j.H, j.K, j.A),
+    ankle: ankleAngle(j.K, j.A, j.heel, j.toe),
     shankAngle: Math.atan2(KA.X, KA.Y) * DEG,
     tlaLike: Math.atan2(HA.X, HA.Y) * DEG,
+  };
+}
+
+export interface JointAngles {
+  hip: number | null;
+  knee: number | null;
+  ankle: number | null;
+}
+
+/**
+ * 関節ごとに必要な点だけで角度を計算する（足趾の欠測で股・膝まで欠測にしない）。
+ * 必要点の欠測・零長ベクトルはその関節のみ null。
+ */
+export function jointAnglesFromPose(pose: PoseRecord, side: 'right' | 'left', d: Direction): JointAngles {
+  const get = (k: string) => {
+    const p = (pose as Record<string, { xPx: number; yPx: number } | null | undefined>)[`${side}${k}`];
+    return p ? toPhysical(p, d) : null;
+  };
+  const S = get('Shoulder');
+  const H = get('Hip');
+  const K = get('Knee');
+  const A = get('Ankle');
+  const heel = get('Heel');
+  const toe = get('Toe');
+  const nz = (...vs: Vec2[]) => vs.every((v) => v.X !== 0 || v.Y !== 0);
+  return {
+    hip: S && H && K && nz(vsub(K, H), vsub(H, S)) ? hipAngle(S, H, K) : null,
+    knee: H && K && A && nz(vsub(K, H), vsub(A, K)) ? kneeAngle(H, K, A) : null,
+    ankle: K && A && heel && toe && nz(vsub(K, A), vsub(toe, heel)) ? ankleAngle(K, A, heel, toe) : null,
   };
 }
 

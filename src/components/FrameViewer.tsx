@@ -18,13 +18,23 @@ export interface FrameViewerProps {
   tapHint?: string;
   accent?: string;
   children?: ReactNode;
+  /** 点のドラッグ（R06）。start が true を返すとパンせずにドラッグとして扱う */
+  drag?: DragHandler;
+}
+
+export interface DragHandler {
+  /** x, y：元画像 px。slop：指の大きさに相当する元画像 px（当たり判定用） */
+  start: (x: number, y: number, slop: number) => boolean;
+  move: (x: number, y: number) => void;
+  /** commit=false はピンチ開始などによる取り消し */
+  end: (commit: boolean) => void;
 }
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
 const SPEEDS = [0.25, 0.5, 1] as const;
 
-export function FrameViewer({ loaded, index, onIndex, captureTimeFactor = 1, overlay, onTap, tapHint, accent, children }: FrameViewerProps) {
+export function FrameViewer({ loaded, index, onIndex, captureTimeFactor = 1, overlay, onTap, tapHint, accent, children, drag }: FrameViewerProps) {
   const { video, cache, reader } = loaded;
   const n = video.frames.length;
   const baseRef = useRef<HTMLCanvasElement>(null);
@@ -132,7 +142,15 @@ export function FrameViewer({ loaded, index, onIndex, captureTimeFactor = 1, ove
 
   // ---- 拡大・パン・タップ（Pointer Events） ----
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const gesture = useRef<{ moved: boolean; multi: boolean; startX: number; startY: number; startT: number; dist: number; zoom: number; pan: { x: number; y: number }; mid: { x: number; y: number } } | null>(null);
+  const gesture = useRef<{ moved: boolean; multi: boolean; dragging?: boolean; startX: number; startY: number; startT: number; dist: number; zoom: number; pan: { x: number; y: number }; mid: { x: number; y: number } } | null>(null);
+
+  /** クライアント座標 → 元画像 px（CSS 変換・拡大を含む表示矩形から逆変換） */
+  const toImage = (clientX: number, clientY: number) => {
+    const c = overlayRef.current;
+    if (!c) return null;
+    const r = c.getBoundingClientRect();
+    return { x: ((clientX - r.left) / r.width) * c.width, y: ((clientY - r.top) / r.height) * c.height, perCss: c.width / r.width };
+  };
 
   const clampPan = useCallback((p: { x: number; y: number }, z: number) => {
     const st = stageRef.current;
@@ -164,8 +182,15 @@ export function FrameViewer({ loaded, index, onIndex, captureTimeFactor = 1, ove
     pointers.current.set(e.pointerId, local(e));
     const pts = [...pointers.current.values()];
     if (pts.length === 1) {
-      gesture.current = { moved: false, multi: false, startX: pts[0]!.x, startY: pts[0]!.y, startT: performance.now(), dist: 0, zoom, pan, mid: pts[0]! };
+      const img = drag ? toImage(e.clientX, e.clientY) : null;
+      // 指先の当たり判定は表示上 約 28 CSS px
+      const dragging = !!(img && drag?.start(img.x, img.y, 28 * img.perCss));
+      gesture.current = { moved: false, multi: false, dragging, startX: pts[0]!.x, startY: pts[0]!.y, startT: performance.now(), dist: 0, zoom, pan, mid: pts[0]! };
     } else if (pts.length === 2 && gesture.current) {
+      if (gesture.current.dragging) {
+        drag?.end(false);
+        gesture.current.dragging = false;
+      }
       const [a, b] = pts as [{ x: number; y: number }, { x: number; y: number }];
       gesture.current = { ...gesture.current, multi: true, dist: Math.hypot(a.x - b.x, a.y - b.y), zoom, pan, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
     }
@@ -176,6 +201,12 @@ export function FrameViewer({ loaded, index, onIndex, captureTimeFactor = 1, ove
     pointers.current.set(e.pointerId, local(e));
     const g = gesture.current;
     const pts = [...pointers.current.values()];
+    if (g.dragging && pts.length === 1) {
+      const img = toImage(e.clientX, e.clientY);
+      if (img) drag?.move(img.x, img.y);
+      g.moved = true;
+      return;
+    }
     if (pts.length >= 2) {
       const [a, b] = pts as [{ x: number; y: number }, { x: number; y: number }];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
@@ -198,6 +229,10 @@ export function FrameViewer({ loaded, index, onIndex, captureTimeFactor = 1, ove
     pointers.current.delete(e.pointerId);
     if (pointers.current.size > 0) return;
     gesture.current = null;
+    if (g?.dragging) {
+      drag?.end(e.type !== 'pointercancel');
+      return;
+    }
     if (!g || g.moved || g.multi || performance.now() - g.startT > 600 || !onTap) return;
     const c = overlayRef.current;
     if (!c) return;
